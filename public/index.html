@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPL Game Logs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a stats desk for transfer decisions, dense and exact
+   IDEA the matchday stat sheet: a ruled player table, each name opening its game log
+   PICTURE the sortable player table itself; the drawer's game log with per-match points breakdowns
+   COLOUR white ground, pitch green #0b4d36 band, lime #b8f03c accent for hauls, FDR greens/reds
+   TYPE Barlow Condensed 700 for names and figures + Barlow
+   LAYOUT green band with title and filters, table full width beneath; drawer slides over from the right, full screen on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1210);--ink:light-dark(#0f1714,#e8efeb);--mute:light-dark(#5d6b65,#93a39b);--rule:light-dark(#e3e8e5,#1f2b27);--panel:light-dark(#f3f7f5,#121c19);--pitch:light-dark(#0b4d36,#0a3a29);--lime:#b8f03c;--good:light-dark(#d9f2c4,#29401a);--hover:light-dark(#f0f6f2,#15221d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:24px max(4vw,16px)}
+.top{background:var(--pitch);color:#fff;padding-bottom:20px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(32px,5vw,46px)/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+.meta{color:#cfe3d9;margin:6px 0 18px;font-size:15px}
+.meta b{color:var(--lime);font-weight:600}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input,select,button{font:inherit;font-size:16px}
+#q,select{height:44px;border-radius:8px;border:1px solid #2f7558;background:#0f5c41;color:#fff;padding:0 12px}
+.qw{position:relative;flex:1 1 220px;max-width:340px;display:flex}
+#q{flex:1;padding-right:44px}
+#q::-webkit-search-cancel-button{display:none}
+#qx{position:absolute;right:2px;top:2px;width:40px;height:40px;border:0;border-radius:6px;background:transparent;color:#d7ebe1;font-size:22px;line-height:1;cursor:pointer}
+#qx:hover{background:rgb(255 255 255/.12)}
+.legend{margin:14px 0 0;font-size:14px;color:#cfe3d9;max-width:900px}
+.legend .sc{white-space:nowrap;margin-right:8px}
+.legend .fdr{min-width:26px;margin:0 1px}
+.sh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.sh h3{margin:0}
+.seg.lt{border-color:var(--rule)}
+.seg.lt button{color:var(--ink);height:38px}
+.seg.lt button[aria-pressed=true]{background:var(--pitch);color:#fff}
+.next small{display:block;margin-top:3px;font-size:13px;letter-spacing:.04em;color:var(--mute)}
+td.opp .fdr{margin:1px 0;min-width:58px}
+#q::placeholder{color:#a9cbbb}
+select option{color:#000;background:#fff}
+.seg{display:flex;border:1px solid #2f7558;border-radius:8px;overflow:hidden}
+.seg button{height:42px;min-width:48px;padding:0 12px;border:0;background:transparent;color:#d7ebe1;cursor:pointer;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--lime);color:#0b2a1e}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+main{padding-top:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th{font-size:13px;font-weight:600;color:var(--mute);position:sticky;top:0;background:var(--bg);z-index:1}
+th button{all:unset;cursor:pointer;padding:4px 0}
+th button:focus-visible{outline:2px solid var(--pitch)}
+th[aria-sort] button{color:var(--ink)}
+th[aria-sort=descending] button::after{content:" ↓"}th[aria-sort=ascending] button::after{content:" ↑"}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:2}
+#list tbody tr{cursor:pointer}
+#list tbody tr:hover td{background:var(--hover)}
+.pl{all:unset;cursor:pointer;display:block}
+.pl b{font:700 18px/1.1 "Barlow Condensed",sans-serif;display:block}
+.pl small{color:var(--mute);font-size:13px}
+.flag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:2px}
+.f-d{background:#f2b705}.f-i,.f-s,.f-u,.f-n{background:#d6382c}
+.pts{font:700 18px "Barlow Condensed",sans-serif}
+.fdr{display:inline-block;min-width:44px;padding:2px 4px;border-radius:4px;font-size:13px;font-weight:600;text-align:center;margin-left:2px}
+.d1{background:#1f8a5b;color:#fff}.d2{background:#7cc999;color:#0b2a1e}.d3{background:#dfe3e1;color:#1d2622}.d4{background:#e8624f;color:#fff}.d5{background:#8f1830;color:#fff}.d0{background:transparent;color:var(--mute);border:1px dashed var(--rule)}
+.more{display:block;margin:18px auto;height:44px;padding:0 22px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:600}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+footer{color:var(--mute);font-size:13px;padding-bottom:32px}
+/* drawer */
+#shade{position:fixed;inset:0;background:rgb(0 0 0/.45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(820px,100%);background:var(--bg);z-index:11;transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s;overflow-y:auto;box-shadow:-8px 0 24px rgb(0 0 0/.18)}
+body.open #shade{opacity:1;pointer-events:auto}body.open #drawer{transform:none;visibility:visible;transition:transform .25s ease}
+body.open{overflow:hidden}
+@media(prefers-reduced-motion:reduce){#drawer,#shade{transition:none}}
+.dh{background:var(--pitch);color:#fff;padding:18px max(3vw,16px) 16px;position:relative}
+.dh h2{font:700 clamp(30px,4.5vw,42px)/1.05 "Barlow Condensed",sans-serif;margin:0;padding-right:56px}
+.dh p{margin:4px 0 0;color:#cfe3d9}
+.news{margin-top:10px;background:rgb(0 0 0/.22);border-left:3px solid #f2b705;padding:6px 10px;font-size:15px;color:#fff}
+#close{position:absolute;top:14px;right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgb(255 255 255/.14);color:#fff;font-size:24px;cursor:pointer}
+.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+.figs div{padding:12px 14px 10px;border-right:1px solid var(--rule)}
+.figs b{display:block;font:700 26px/1 "Barlow Condensed",sans-serif}
+.figs span{display:block;font-size:13px;line-height:1.3;color:var(--mute);margin-top:4px}
+@media(max-width:640px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sec{padding:16px max(3vw,16px) 4px}
+.sec h3{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.next{display:flex;flex-wrap:wrap;gap:8px}
+.next div{text-align:center;font-size:13px;color:var(--mute)}
+.next .fdr{display:block;margin:2px 0 0;min-width:64px;padding:5px 6px;font-size:14px}
+#log td,#log th{padding:7px 7px}
+#log tbody tr.g{cursor:pointer}
+#log tbody tr.g:hover td{background:var(--hover)}
+#log tr.dnp td{color:var(--mute)}
+#log td.hit{background:var(--good);font-weight:600}
+#log td:first-child{font-weight:600}
+.opp{text-align:left}
+.res{text-align:left;color:var(--mute)}
+.res .W{color:#1f8a5b;font-weight:600}.res .L{color:#d6382c;font-weight:600}
+.chip{display:inline-block;min-width:34px;text-align:center;padding:1px 6px;border-radius:5px;font:700 17px "Barlow Condensed",sans-serif}
+.hl{background:var(--lime);color:#0b2a1e}.md{background:var(--good)}
+.card{display:inline-block;width:9px;height:12px;border-radius:2px;margin-left:2px;vertical-align:-1px}
+.cy{background:#f2c400}.cr{background:#d6382c}
+tr.bd td{background:var(--panel);text-align:left;white-space:normal;padding:10px 12px}
+.bd ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+.bd li b{margin-left:4px}
+.bd .neg{color:#d6382c}
+.bd h4{margin:0 0 4px;font-size:13px;color:var(--mute);font-weight:600}
+tfoot td{font-weight:600;border-top:2px solid var(--ink);border-bottom:0}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+#load{padding:48px 0;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}th,td{padding:7px 5px}.pl b{font-size:17px}.dh{padding-top:14px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Player game logs</h1>
+  <p class="meta" id="meta">Loading the latest Fantasy Premier League data…</p>
+  <div class="ctl">
+    <div class="qw"><input id="q" type="search" placeholder="Search players" aria-label="Search players" autocomplete="off"><button id="qx" type="button" aria-label="Clear search" hidden>×</button></div>
+    <div class="seg" id="pos" role="group" aria-label="Position"></div>
+    <select id="team" aria-label="Team"><option value="">All teams</option></select>
+    <select id="price" aria-label="Max price"><option value="">Any price</option></select>
+    <select id="range" aria-label="Stats range">
+      <option value="99">Season stats</option><option value="6">Last 6 GWs</option><option value="4">Last 4 GWs</option><option value="3">Last 3 GWs</option>
+    </select>
+    <select id="fdr" aria-label="Fixture difficulty source"><option value="form">Difficulty: opponent form</option><option value="fpl">Difficulty: FPL ratings</option></select>
+  </div>
+  <p class="legend" id="legend"></p>
+</div></header>
+<main class="band" style="padding-top:8px"><div class="wrap">
+  <div id="load">Loading player data…</div>
+  <div class="scroll"><table id="list" hidden></table></div>
+  <button class="more" id="more" hidden>Show more players</button>
+  <p class="empty" id="none" hidden>No players match these filters.</p>
+</div></main>
+<footer class="band"><div class="wrap">Unofficial fan tool. Stats from the Fantasy Premier League public API; the current gameweek's bonus points stay provisional until FPL confirms them. Click any player to open their game log; click a game to see how the points were scored.</div></footer>
+<div id="shade"></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dname" aria-hidden="true"></aside>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k){try{return JSON.parse(localStorage.getItem('fplgl.'+k))}catch(e){return null}}, set(k,v){try{localStorage.setItem('fplgl.'+k,JSON.stringify(v))}catch(e){}}};
+let D, F, team = {}, teamFix = {}, rows = [], shown = 100, TM = {}, MU, CUT = {}, curId = null;
+const state = Object.assign({q:'', pos:0, team:'', price:'', range:'99', sort:'pts', dir:-1, fdr:'form', compact:false}, store.get('state') || {}, {q:''});
+const COLS = [
+  ['pts','Pts','Points in range'], ['ppg','P/G','Points per game played'], ['c','£','Current price'], ['sel','Sel %','Selected by %'], ['form','Form','FPL form (avg over 30 days)'],
+  ['min','Min','Minutes'], ['g','G','Goals'], ['a','A','Assists'], ['xgi','xGI','Expected goal involvements'], ['cs','CS','Clean sheets'],
+  ['dch','DC','Games with defensive contribution points'], ['bon','Bon','Bonus points'],
+];
+const price = c => '£' + (c / 10).toFixed(1);
+const f1 = v => (Math.round(v * 100) / 100).toFixed(v % 1 ? (Math.abs(v * 10 % 1) > 0.001 ? 2 : 1) : 0);
+
+function agg(p) {
+  const logs = D.logs[p.id] || [], from = D.gw - Number(state.range) + 1, out = {pts:0,min:0,g:0,a:0,xg:0,xa:0,cs:0,bon:0,dch:0,gp:0};
+  for (const [gw,, s, bd] of logs) {
+    if (gw < from) continue;
+    for (const k of ['pts','min','g','a','xg','xa','cs','bon']) out[k] += s[F[k]];
+    if (s[F.min] > 0) out.gp++;
+    if (bd.some(b => D.idents[b[1]][0] === 'defensive_contribution' && b[3] > 0)) out.dch++;
+  }
+  out.xgi = out.xg + out.xa; out.ppg = out.gp ? out.pts / out.gp : 0;
+  return out;
+}
+
+function nextFive(t) {
+  const out = [];
+  for (let gw = D.gw + 1; gw <= Math.min(D.gw + 5, 38); gw++) out.push([gw, teamFix[t]?.[gw] || []]);
+  return out;
+}
+const save = () => store.set('state', {pos:state.pos, team:state.team, price:state.price, range:state.range, sort:state.sort, dir:state.dir, fdr:state.fdr, compact:state.compact});
+const oppOf = (id, t) => { const f = D.fx[id]; const home = f[1] === t; return {home, opp: home ? f[2] : f[1], diff: home ? f[5] : f[6], f}; };
+
+/* Form-based fixture difficulty.
+   Each team's last 5 league matches before kickoff: attack = goals scored per game, defence = goals conceded
+   per game (each averaged 50/50 with xG where known), plus points per game. Goalkeepers and defenders are
+   rated on the opponent's attack (clean-sheet threat); midfielders and forwards on the opponent's defence.
+   Score = 0.7 x z(attack or defence) + 0.3 x z(points per game) + 0.25 for playing away (-0.25 at home),
+   then cut into five equal-sized bands using every current team's score as reference. */
+const mode = p => p.p <= 2 ? 'def' : 'att';
+function buildForm() {
+  TM = {};
+  for (const f of Object.values(D.fx)) {
+    if (!f[8] || f[3] == null) continue;
+    const add = (t, gf, ga, xgf, xga) => (TM[t] ||= []).push({k: f[7], gf, ga, xgf, xga, pts: gf > ga ? 3 : gf === ga ? 1 : 0});
+    add(f[1], f[3], f[4], f[10], f[11]); add(f[2], f[4], f[3], f[11], f[10]);
+  }
+  for (const t in TM) TM[t].sort((a, b) => a.k < b.k ? -1 : 1);
+  const now = D.teams.map(([id]) => form(id)).filter(Boolean);
+  const ms = k => { const m = now.reduce((a, x) => a + x[k], 0) / now.length; const sd = Math.sqrt(now.reduce((a, x) => a + (x[k] - m) ** 2, 0) / now.length) || 1; return [m, sd]; };
+  MU = {att: ms('att'), def: ms('def'), ppg: ms('ppg')};
+  for (const md of ['att', 'def']) {
+    const all = now.flatMap(f => [score(md, f, false), score(md, f, true)]).sort((a, b) => a - b);
+    CUT[md] = [0.2, 0.4, 0.6, 0.8].map(q => all[Math.floor(q * (all.length - 1))]);
+  }
+}
+function form(t, before) {
+  const list = (TM[t] || []).filter(x => !before || x.k < before).slice(-5);
+  if (!list.length) return null;
+  const per = fn => list.reduce((a, x) => a + fn(x), 0) / list.length;
+  return {n: list.length, att: per(x => x.xgf == null ? x.gf : (x.gf + x.xgf) / 2), def: per(x => x.xga == null ? x.ga : (x.ga + x.xga) / 2),
+    ppg: per(x => x.pts), gf: list.reduce((a, x) => a + x.gf, 0), ga: list.reduce((a, x) => a + x.ga, 0), str: list.map(x => 'LDxW'[x.pts]).join('')};
+}
+function score(md, f, away) {
+  const z = md === 'att' ? (MU.def[0] - f.def) / MU.def[1] : (f.att - MU.att[0]) / MU.att[1];
+  return 0.7 * z + 0.3 * (f.ppg - MU.ppg[0]) / MU.ppg[1] + (away ? 0.25 : -0.25);
+}
+// -> {d: 1..5, form, o}
+function diff(id, t, p) {
+  const o = oppOf(id, t);
+  if (state.fdr === 'fpl') return {d: o.diff, o, form: form(o.opp)};
+  const md = mode(p), fm = form(o.opp, o.f[7]);
+  if (!fm) return {d: o.diff, o, form: null};
+  const sc = score(md, fm, !o.home);
+  return {d: 1 + CUT[md].filter(c => sc > c).length, o, form: fm};
+}
+const tip = (gw, r) => `GW${gw}: ${team[r.o.opp].n} ${r.o.home ? 'at home' : 'away'}` + (r.form ? `. Their last ${r.form.n}: ${r.form.str}, scored ${r.form.gf}, conceded ${r.form.ga}` : '');
+const fdrChips = p => nextFive(p.t).map(([gw, ids]) => ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)}${r.o.home ? '' : ' (A)'}</span>`; }).join('') : `<span class="fdr d0" title="GW${gw}">blank</span>`).join('');
+function legend() {
+  $('#legend').innerHTML = `Fixture colours: <span class="sc">easiest ${[1,2,3,4,5].map(d => `<span class="fdr d${d}">${d}</span>`).join('')} hardest.</span>` +
+    (state.fdr === 'form' ? 'Rated on each opponent\'s last 5 league games (goals and xG, results, home or away): attackers against how much they concede, defenders and keepers against how much they score.' : 'FPL\'s official difficulty ratings.');
+}
+
+function render() {
+  save();
+  const q = state.q.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  rows = D.players.filter(p => (!state.pos || p.p === state.pos) && (!state.team || p.t == state.team) && (!state.price || p.c <= state.price) && (!q || p.key.includes(q)))
+    .map(p => Object.assign({p}, agg(p), {c:p.c, sel:p.sel, form:p.form}));
+  rows.sort((x, y) => ((x[state.sort] - y[state.sort]) || (x.pts - y.pts)) * state.dir);
+  const head = `<thead><tr><th>Player</th>${COLS.map(([k, l, t]) => `<th${state.sort === k ? ` aria-sort="${state.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-k="${k}" title="${t}">${l}</button></th>`).join('')}<th style="text-align:left">Next 5</th></tr></thead>`;
+  const body = rows.slice(0, shown).map(r => { const p = r.p; return `<tr data-id="${p.id}">
+    <td><button class="pl" data-id="${p.id}"><b>${esc(p.n)}${p.s !== 'a' ? `<span class="flag f-${esc(p.s)}" title="${esc(p.news)}"></span>` : ''}</b><small>${esc(team[p.t].s)} ${esc(D.positions[p.p])}</small></button></td>
+    <td class="pts">${r.pts}</td><td>${r.ppg.toFixed(1)}</td><td>${price(p.c)}</td><td>${p.sel}</td><td>${p.form}</td><td>${r.min}</td><td>${r.g}</td><td>${r.a}</td><td>${r.xgi.toFixed(2)}</td><td>${r.cs}</td><td>${r.dch}</td><td>${r.bon}</td>
+    <td style="text-align:left">${fdrChips(p)}</td></tr>`; }).join('');
+  $('#list').innerHTML = head + '<tbody>' + body + '</tbody>';
+  $('#list').hidden = !rows.length; $('#none').hidden = !!rows.length;
+  $('#more').hidden = rows.length <= shown;
+  $('#more').textContent = `Show more players (${rows.length - shown} left)`;
+}
+
+function gameRows(p) {
+  const gk = D.positions[p.p] === 'GKP', logs = (D.logs[p.id] || []).slice().reverse();
+  const C = [
+    {k:'min', h:'Min', t:'Minutes'}, {k:'g', h:'G', t:'Goals', key:1}, {k:'a', h:'A', t:'Assists', key:1},
+    {k:'xg', h:'xG', t:'Expected goals', dp:2}, {k:'xa', h:'xA', t:'Expected assists', dp:2},
+    {k:'cs', h:'CS', t:'Clean sheets', key:1}, {k:'gc', h:'GC', t:'Goals conceded'},
+    {k:'dc', h:'DC', t:'Defensive contributions (shaded when they earned points)'},
+    ...(gk ? [{k:'sv', h:'Sv', t:'Saves'}] : []),
+    {k:'bon', h:'Bon', t:'Bonus points', key:1}, {k:'bps', h:'BPS', t:'Bonus points system score'}, {k:'cards', h:'Cards', t:'Cards'},
+  ].filter(c => !state.compact || c.key);
+  const fmt = (c, x) => c.dp ? x.toFixed(c.dp) : x;
+  const tot = {pts: 0}; C.forEach(c => tot[c.k] = 0);
+  const html = logs.map(([gw, fxs, s, bd, sides]) => {
+    const v = k => s[F[k]];
+    tot.pts += v('pts'); C.forEach(c => { if (c.k !== 'cards') tot[c.k] += v(c.k); });
+    const games = fxs.map((id, i) => { const t = sides[i] || p.t, r = diff(id, t, p), o = r.o, f = o.f;
+      const mine = o.home ? f[3] : f[4], theirs = o.home ? f[4] : f[3], wl = mine > theirs ? 'W' : mine < theirs ? 'L' : 'D';
+      const res = !f[9] ? '<span>Not played</span>' : `<span class="${wl}">${wl}</span> ${mine}–${theirs}${f[8] ? '' : ' live'}`;
+      return {opp: `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${o.home ? 'vs' : '@'} ${esc(team[o.opp].s)}</span>`, res, o}; });
+    const dcHit = bd.some(b => D.idents[b[1]][0] === 'defensive_contribution' && b[3] > 0);
+    const pts = v('pts'), cls = pts >= 10 ? 'hl' : pts >= 6 ? 'md' : '';
+    const dnp = !fxs.length || v('min') === 0;
+    const cell = c => c.k === 'cards' ? `<td>${'<span class="card cy"></span>'.repeat(v('yc'))}${'<span class="card cr"></span>'.repeat(v('rc'))}</td>`
+      : `<td${c.k === 'dc' && dcHit ? ' class="hit" title="Earned defensive contribution points"' : ''}>${fmt(c, v(c.k))}</td>`;
+    const items = fxs.map((id, i) => { const list = bd.filter(b => b[0] === id), o = games[i].o;
+      return `${fxs.length > 1 ? `<h4>${o.home ? 'vs' : '@'} ${esc(team[o.opp].s)}</h4>` : ''}<ul>${list.length ? list.map(([, ix, val, pt]) => `<li>${esc(D.idents[ix][1])}: ${val} <b class="${pt < 0 ? 'neg' : ''}">${pt > 0 ? '+' : ''}${pt} pts</b></li>`).join('') : '<li>Did not play</li>'}</ul>`; }).join('');
+    return `<tr class="g${dnp ? ' dnp' : ''}" data-gw="${gw}" tabindex="0" aria-expanded="false"><td>${gw}</td>
+      <td class="opp">${fxs.length ? games.map(g => g.opp).join('<br>') : 'Blank'}</td><td class="res">${games.map(g => g.res).join('<br>') || '–'}</td>
+      <td><span class="chip ${cls}">${pts}</span></td>${C.map(cell).join('')}</tr>
+      <tr class="bd" data-for="${gw}" hidden><td colspan="${4 + C.length}">${items || 'No fixture this gameweek.'}</td></tr>`;
+  }).join('');
+  const foot = `<tfoot><tr><td>Total</td><td></td><td></td><td>${tot.pts}</td>${C.map(c => `<td>${c.k === 'cards' ? '' : fmt(c, tot[c.k])}</td>`).join('')}</tr></tfoot>`;
+  const head = `<thead><tr><th>GW</th><th style="text-align:left">Opp</th><th style="text-align:left">Result</th><th>Pts</th>${C.map(c => `<th title="${c.t}">${c.h}</th>`).join('')}</tr></thead>`;
+  return head + '<tbody>' + html + '</tbody>' + foot;
+}
+
+function openPlayer(id) {
+  const p = D.byId[id]; if (!p) return;
+  curId = id;
+  const all = (() => { const s = state.range; state.range = '99'; const a = agg(p); state.range = s; return a; })();
+  const ownedChange = p.tin - p.tout;
+  $('#drawer').innerHTML = `<div class="dh"><h2 id="dname">${esc(p.n)}</h2><p>${esc(p.fn)}, ${esc(team[p.t].n)} ${esc(D.positions[p.p])}</p>
+    ${p.news ? `<div class="news">${esc(p.news)}</div>` : ''}<button id="close" aria-label="Close game log">×</button></div>
+    <div class="figs"><div><b>${p.tp}</b><span>Total pts</span></div><div><b>${all.ppg.toFixed(1)}</b><span>Pts per game</span></div><div><b>${price(p.c)}</b><span>${p.cc ? (p.cc > 0 ? '+' : '') + (p.cc / 10).toFixed(1) + ' this season' : 'Price'}</span></div>
+    <div><b>${p.form}</b><span>Form</span></div><div><b>${p.sel}%</b><span>Selected by</span></div><div><b>${ownedChange >= 0 ? '+' : ''}${(ownedChange / 1000).toFixed(0)}k</b><span>Net transfers GW${D.gw + 1}</span></div></div>
+    <div class="sec"><h3>Next fixtures</h3><div class="next">${nextFive(p.t).map(([gw, ids]) => `<div>GW${gw}${ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)} (${r.o.home ? 'H' : 'A'})</span><small title="Opponent's last ${r.form ? r.form.n : 0} results, oldest first">${r.form ? r.form.str : ''}</small>`; }).join('') : '<span class="fdr d0">Blank</span>'}</div>`).join('')}</div></div>
+    <div class="sec"><div class="sh"><h3>Game log</h3><div class="seg lt" id="cols" role="group" aria-label="Game log columns"><button data-c="0" aria-pressed="${!state.compact}">All stats</button><button data-c="1" aria-pressed="${state.compact}">Key stats</button></div></div><div class="scroll"><table id="log">${gameRows(p)}</table></div><p class="hint">Click a gameweek to see how the points were scored. Opponent colours show their form going into that match. Shaded DC means the player earned defensive contribution points.</p></div>`;
+  document.body.classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
+  $('#close').focus();
+  if (location.hash !== '#p' + id) location.hash = 'p' + id;
+}
+function closePlayer() {
+  curId = null; document.body.classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true');
+  if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } }
+}
+const route = () => { const m = /^#p(\d+)$/.exec(location.hash); m ? openPlayer(Number(m[1])) : document.body.classList.contains('open') && closePlayer(); };
+
+function setup() {
+  F = Object.fromEntries(D.fields.map((k, i) => [k, i]));
+  D.teams.forEach(([id, s, n]) => team[id] = {s, n});
+  D.byId = {}; D.players.forEach(p => { D.byId[p.id] = p; p.key = (p.n + ' ' + p.fn).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); });
+  for (const [id, f] of Object.entries(D.fx)) for (const t of [f[1], f[2]]) ((teamFix[t] ||= {})[f[0]] ||= []).push(Number(id));
+  const upd = new Date(D.updated), dl = D.nextDeadline && new Date(D.nextDeadline);
+  $('#meta').innerHTML = `Gameweek ${D.gw} <b>${D.gwFinal ? 'final' : 'in progress'}</b>. Data updated ${esc(upd.toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}${dl ? `. GW${D.gw + 1} deadline ${esc(dl.toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}` : ''}.`;
+  $('#pos').innerHTML = [[0, 'All'], ...Object.entries(D.positions)].map(([id, n]) => `<button data-p="${id}" aria-pressed="${state.pos == id}">${esc(n)}</button>`).join('');
+  $('#team').innerHTML += D.teams.slice().sort((a, b) => a[2].localeCompare(b[2])).map(([id,, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+  const maxC = Math.max(...D.players.map(p => p.c));
+  for (let c = 45; c <= maxC; c += 5) $('#price').innerHTML += `<option value="${c}">Up to ${price(c)}</option>`;
+  $('#team').value = state.team; $('#price').value = state.price; $('#range').value = state.range; $('#fdr').value = state.fdr;
+  buildForm(); legend();
+  $('#load').hidden = true; render(); route();
+}
+
+$('#q').addEventListener('input', e => { state.q = e.target.value; $('#qx').hidden = !state.q; shown = 100; render(); });
+$('#qx').addEventListener('click', () => { $('#q').value = state.q = ''; $('#qx').hidden = true; $('#q').focus(); shown = 100; render(); });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Escape' && state.q) { e.stopPropagation(); $('#qx').click(); } });
+$('#fdr').addEventListener('change', e => { state.fdr = e.target.value; legend(); render(); if (curId) openPlayer(curId); });
+$('#pos').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pos = Number(b.dataset.p); $('#pos').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); shown = 100; render(); });
+for (const id of ['team', 'price', 'range']) $('#' + id).addEventListener('change', e => { state[id] = e.target.value; state[id] = id === 'price' && e.target.value ? Number(e.target.value) : e.target.value; shown = 100; render(); });
+$('#more').addEventListener('click', () => { shown += 100; render(); });
+$('#list').addEventListener('click', e => {
+  const h = e.target.closest('th button'); if (h) { const k = h.dataset.k; state.dir = state.sort === k ? -state.dir : -1; state.sort = k; render(); return; }
+  const r = e.target.closest('tr[data-id]'); if (r) openPlayer(Number(r.dataset.id));
+});
+const toggle = tr => { const bd = tr.nextElementSibling; bd.hidden = !bd.hidden; tr.setAttribute('aria-expanded', !bd.hidden); };
+$('#drawer').addEventListener('click', e => { if (e.target.closest('#close')) return closePlayer();
+  const cb = e.target.closest('#cols button'); if (cb) { state.compact = cb.dataset.c === '1'; save(); $('#cols').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === cb)); $('#log').innerHTML = gameRows(D.byId[curId]); return; } const tr = e.target.closest('tr.g'); if (tr) toggle(tr); });
+$('#drawer').addEventListener('keydown', e => { const tr = e.target.closest('tr.g'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(tr); } });
+$('#shade').addEventListener('click', closePlayer);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('open')) closePlayer(); });
+window.addEventListener('hashchange', route);
+
+(async () => {
+  try {
+    const res = await fetch('data.json', {cache: 'no-cache'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const reader = res.body.getReader(), chunks = []; let got = 0;
+    for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); got += value.length; $('#load').textContent = `Loading player data… ${Math.round(got / 1024)} KB`; }
+    D = JSON.parse(await new Blob(chunks).text());
+    setup();
+  } catch (err) {
+    $('#load').textContent = 'Could not load data.json (' + err.message + '). Run python3 sync.py, then serve the public folder.';
+  }
+})();
+}
+</script>
+</body>
+</html>
