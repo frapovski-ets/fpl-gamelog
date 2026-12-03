@@ -53,12 +53,14 @@ main{padding-top:8px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
-th{font-size:13px;font-weight:600;color:var(--mute);position:sticky;top:0;background:var(--bg);z-index:1}
+th{font-size:13px;font-weight:600;color:var(--mute);background:var(--bg);position:relative;z-index:3;transform:translateY(var(--hy,0px))}
+.stuck th{box-shadow:0 1px 0 var(--rule),0 6px 8px -6px rgb(0 0 0/.3)}
 th button{all:unset;cursor:pointer;padding:4px 0}
 th button:focus-visible{outline:2px solid var(--pitch)}
 th[aria-sort] button{color:var(--ink)}
 th[aria-sort=descending] button::after{content:" ↓"}th[aria-sort=ascending] button::after{content:" ↑"}
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:2}
+th:first-child{z-index:4}
 #list tbody tr{cursor:pointer}
 #list tbody tr:hover td{background:var(--hover)}
 .pl{all:unset;cursor:pointer;display:block}
@@ -242,6 +244,7 @@ function render() {
   $('#list').hidden = !rows.length; $('#none').hidden = !!rows.length;
   $('#more').hidden = rows.length <= shown;
   $('#more').textContent = `Show more players (${rows.length - shown} left)`;
+  stickHead();
 }
 
 function gameRows(p) {
@@ -292,7 +295,7 @@ function openPlayer(id) {
     <div class="sec"><h3>Next fixtures</h3><div class="next">${nextFive(p.t).map(([gw, ids]) => `<div>GW${gw}${ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)} (${r.o.home ? 'H' : 'A'})</span><small title="Opponent's last ${r.form ? r.form.n : 0} results, oldest first">${r.form ? r.form.str : ''}</small>`; }).join('') : '<span class="fdr d0">Blank</span>'}</div>`).join('')}</div></div>
     <div class="sec"><div class="sh"><h3>Game log</h3><div class="seg lt" id="cols" role="group" aria-label="Game log columns"><button data-c="0" aria-pressed="${!state.compact}">All stats</button><button data-c="1" aria-pressed="${state.compact}">Key stats</button></div></div><div class="scroll"><table id="log">${gameRows(p)}</table></div><p class="hint">Click a gameweek to see how the points were scored. Opponent colours show their form going into that match. Shaded DC means the player earned defensive contribution points.</p></div>`;
   document.body.classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
-  $('#close').focus();
+  $('#close').focus(); $('#drawer').scrollTop = 0; stickHead();
   if (location.hash !== '#p' + id) location.hash = 'p' + id;
 }
 function closePlayer() {
@@ -330,11 +333,26 @@ $('#list').addEventListener('click', e => {
 });
 const toggle = tr => { const bd = tr.nextElementSibling; bd.hidden = !bd.hidden; tr.setAttribute('aria-expanded', !bd.hidden); };
 $('#drawer').addEventListener('click', e => { if (e.target.closest('#close')) return closePlayer();
-  const cb = e.target.closest('#cols button'); if (cb) { state.compact = cb.dataset.c === '1'; save(); $('#cols').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === cb)); $('#log').innerHTML = gameRows(D.byId[curId]); return; } const tr = e.target.closest('tr.g'); if (tr) toggle(tr); });
+  const cb = e.target.closest('#cols button'); if (cb) { state.compact = cb.dataset.c === '1'; save(); $('#cols').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === cb)); $('#log').innerHTML = gameRows(D.byId[curId]); stickHead(); return; } const tr = e.target.closest('tr.g'); if (tr) toggle(tr); });
 $('#drawer').addEventListener('keydown', e => { const tr = e.target.closest('tr.g'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(tr); } });
 $('#shade').addEventListener('click', closePlayer);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('open')) closePlayer(); });
 window.addEventListener('hashchange', route);
+/* Header rows follow the page (or drawer) scroll. CSS sticky can't do this here: the tables sit in
+   sideways-scrolling boxes for phones, and sticky only sticks within its nearest scrolling box. */
+function stickHead() {
+  for (const t of [$('#list'), $('#log')]) {
+    if (!t || t.hidden || !t.tHead) continue;
+    const r = t.getBoundingClientRect(), room = r.height - t.tHead.offsetHeight - (t.tFoot ? t.tFoot.offsetHeight : 0);
+    const y = Math.max(0, Math.min(-r.top, room));
+    t.style.setProperty('--hy', y + 'px'); t.classList.toggle('stuck', y > 0);
+  }
+}
+let headRaf = 0;
+const onScroll = () => { if (!headRaf) headRaf = requestAnimationFrame(() => { headRaf = 0; stickHead(); }); };
+window.addEventListener('scroll', onScroll, {passive: true});
+window.addEventListener('resize', onScroll);
+$('#drawer').addEventListener('scroll', onScroll, {passive: true});
 
 (async () => {
   try {
