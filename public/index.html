@@ -47,7 +47,7 @@ input,select,button{font:inherit;font-size:16px}
 .seg.lt button{color:var(--ink);height:38px}
 .seg.lt button[aria-pressed=true]{background:var(--pitch);color:#fff}
 .next small{display:block;margin-top:3px;font-size:13px;letter-spacing:.04em;color:var(--mute)}
-td.opp .fdr{margin:1px 0;min-width:58px}
+td.opp .fdr{margin:1px 0;width:64px}
 #q::placeholder{color:#a9cbbb}
 select option{color:#000;background:#fff}
 .seg{display:flex;border:1px solid #2f7558;border-radius:8px;overflow:hidden}
@@ -82,7 +82,11 @@ th:first-child{z-index:4}
 .flag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:2px}
 .f-d{background:#f2b705}.f-i,.f-s,.f-u,.f-n{background:#d6382c}
 .pts{font:700 18px "Barlow Condensed",sans-serif}
-.fdr{display:inline-block;min-width:44px;padding:2px 4px;border-radius:4px;font-size:13px;font-weight:600;text-align:center;margin-left:2px}
+.fdr{display:inline-block;box-sizing:border-box;min-width:44px;padding:2px 4px;border-radius:4px;font-size:13px;font-weight:600;text-align:center;white-space:nowrap}
+/* Next-5 row: one equal slot per gameweek; a double gameweek stacks its two chips inside the slot. */
+.five{display:flex;gap:3px}
+.slot{display:flex;flex-direction:column;justify-content:center;gap:2px;width:64px;flex:none}
+.slot .fdr{width:100%}
 .d1{background:#1f8a5b;color:#fff}.d2{background:#7cc999;color:#0b2a1e}.d3{background:#dfe3e1;color:#1d2622}.d4{background:#e8624f;color:#fff}.d5{background:#8f1830;color:#fff}.d0{background:transparent;color:var(--mute);border:1px dashed var(--rule)}
 .more{display:block;margin:18px auto;height:44px;padding:0 22px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer;font-weight:600}
 .empty{padding:40px 0;color:var(--mute);text-align:center}
@@ -108,7 +112,7 @@ body.open{overflow:hidden}
 .sec h3{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
 .next{display:flex;flex-wrap:wrap;gap:8px}
 .next div{text-align:center;font-size:13px;color:var(--mute)}
-.next .fdr{display:block;margin:2px 0 0;min-width:64px;padding:5px 6px;font-size:14px}
+.next .fdr{display:block;margin:2px 0 0;width:76px;padding:5px 6px;font-size:14px}
 .log td,.log th{padding:7px 7px}
 .log tbody tr.g{cursor:pointer}
 .log tbody tr.g:hover td{background:var(--hover)}
@@ -162,7 +166,7 @@ tfoot td{font-weight:600;border-top:2px solid var(--ink);border-bottom:0}
 .cmpt tr.cs td{text-align:left;color:var(--ink);font:700 19px "Barlow Condensed",sans-serif;padding-top:18px;border-bottom:2px solid var(--ink)}
 .cmpt td.best{background:var(--good);font-weight:700}
 .cmpt td small{display:block;font-size:12px;color:var(--mute)}
-.cmpt td .fdr{margin:1px}
+.cmpt td .fdr{margin:1px;width:76px}
 .cmpt td.dim{color:var(--mute)}
 @media(max-width:600px){table{font-size:14px}th,td{padding:7px 5px}.pl b{font-size:17px}.dh{padding-top:calc(14px + var(--safe))}}
 </style>
@@ -273,7 +277,7 @@ function diff(id, t, p) {
   return {d: 1 + CUT[md].filter(c => sc > c).length, o, form: fm};
 }
 const tip = (gw, r) => `GW${gw}: ${team[r.o.opp].n} ${r.o.home ? 'at home' : 'away'}` + (r.form ? `. Their last ${r.form.n}: ${r.form.str}, scored ${r.form.gf}, conceded ${r.form.ga}` : '');
-const fdrChips = p => nextFive(p.t).map(([gw, ids]) => ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)}${r.o.home ? '' : ' (A)'}</span>`; }).join('') : `<span class="fdr d0" title="GW${gw}">blank</span>`).join('');
+const fdrChips = p => '<div class="five">' + nextFive(p.t).map(([gw, ids]) => '<span class="slot">' + (ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)}${r.o.home ? '' : ' (A)'}</span>`; }).join('') : `<span class="fdr d0" title="GW${gw}">blank</span>`) + '</span>').join('') + '</div>';
 function legend() {
   $('#legend').innerHTML = `Fixture colours: <span class="sc">easiest ${[1,2,3,4,5].map(d => `<span class="fdr d${d}">${d}</span>`).join('')} hardest.</span>` +
     (state.fdr === 'form' ? 'Rated on each opponent\'s last 5 league games (goals and xG, results, home or away): attackers against how much they concede, defenders and keepers against how much they score.' : 'FPL\'s official difficulty ratings.');
@@ -285,7 +289,7 @@ function render() {
   rows = D.players.filter(p => (!state.pos || p.p === state.pos) && (!state.team || p.t == state.team) && (!state.price || p.c <= state.price) && (!q || p.key.includes(q)))
     .map(p => Object.assign({p}, agg(p), {c:p.c, sel:p.sel, form:p.form}));
   rows.sort((x, y) => ((x[state.sort] - y[state.sort]) || (x.pts - y.pts)) * state.dir);
-  const head = `<thead><tr><th>Player</th>${COLS.map(([k, l, t]) => `<th${state.sort === k ? ` aria-sort="${state.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-k="${k}" title="${t}">${l}</button></th>`).join('')}<th style="text-align:left">Next 5</th></tr></thead>`;
+  const head = `<thead><tr><th>Player</th>${COLS.map(([k, l, t]) => `<th${state.sort === k ? ` aria-sort="${state.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-k="${k}" title="${t}">${l}</button></th>`).join('')}<th style="text-align:left" title="Next 5 fixtures"><div class="five">${nextFive(0).map(([gw]) => `<span class="slot" style="text-align:center">GW${gw}</span>`).join('')}</div></th></tr></thead>`;
   const body = rows.slice(0, shown).map(r => { const p = r.p; return `<tr data-id="${p.id}">
     <td><button class="pl" data-id="${p.id}"><b>${esc(p.n)}${p.s !== 'a' ? `<span class="flag f-${esc(p.s)}" title="${esc(p.news)}"></span>` : ''}</b><small>${esc(team[p.t].s)} ${esc(D.positions[p.p])}</small></button></td>
     <td class="pts">${r.pts}</td><td>${r.ppg.toFixed(1)}</td><td>${price(p.c)}</td><td>${p.sel}</td><td>${p.form}</td><td>${r.min}</td><td>${r.g}</td><td>${r.a}</td><td>${r.xgi.toFixed(2)}</td><td>${r.cs}</td><td>${r.dch}</td><td>${r.bon}</td>
