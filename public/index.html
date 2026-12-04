@@ -103,16 +103,17 @@ body.open{overflow:hidden}
 .dh p{margin:4px 0 0;color:#cfe3d9}
 .news{margin-top:10px;background:rgb(0 0 0/.22);border-left:3px solid #f2b705;padding:6px 10px;font-size:15px;color:#fff}
 #close{position:absolute;top:calc(14px + var(--safe));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgb(255 255 255/.14);color:#fff;font-size:24px;cursor:pointer}
-.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+.figs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--rule)}
 .figs div{padding:12px 14px 10px;border-right:1px solid var(--rule)}
 .figs b{display:block;font:700 26px/1 "Barlow Condensed",sans-serif}
 .figs span{display:block;font-size:13px;line-height:1.3;color:var(--mute);margin-top:4px}
-@media(max-width:640px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.figs{grid-template-columns:repeat(4,minmax(0,1fr))}.figs b{font-size:22px}.figs div:last-child{grid-column:span 2}}
 .sec{padding:16px max(3vw,16px,var(--sx)) 4px}
 .sec h3{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
 .next{display:flex;flex-wrap:wrap;gap:8px}
 .next div{text-align:center;font-size:13px;color:var(--mute)}
 .next .fdr{display:block;margin:2px 0 0;width:76px;padding:5px 6px;font-size:14px}
+@media(max-width:640px){.next{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.next .fdr{width:100%;padding:5px 2px;font-size:13px}.next small{letter-spacing:0}}
 .log td,.log th{padding:7px 7px}
 .log tbody tr.g{cursor:pointer}
 .log tbody tr.g:hover td{background:var(--hover)}
@@ -206,7 +207,7 @@ let D, F, team = {}, teamFix = {}, rows = [], shown = 100, TM = {}, MU, CUT = {}
 const norm = v => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const state = Object.assign({q:'', pos:0, team:'', price:'', range:'99', sort:'pts', dir:-1, fdr:'form', compact:false}, store.get('state') || {}, {q:''});
 const COLS = [
-  ['pts','Pts','Points in range'], ['ppg','P/G','Points per game played'], ['c','£','Current price'], ['sel','Sel %','Selected by %'], ['form','Form','FPL form (avg over 30 days)'],
+  ['pts','Pts','Points in range'], ['ppg','P/G','Points per game played'], ['c','£','Current price'], ['vpm','Pts/£m','Points per £1m of current price (over the chosen stats range)'], ['sel','Sel %','Selected by %'], ['form','Form','FPL form (avg over 30 days)'],
   ['min','Min','Minutes'], ['g','G','Goals'], ['a','A','Assists'], ['xgi','xGI','Expected goal involvements'], ['cs','CS','Clean sheets'],
   ['dch','DC','Games with defensive contribution points'], ['bon','Bon','Bonus points'],
 ];
@@ -287,12 +288,12 @@ function render() {
   save();
   const q = state.q.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   rows = D.players.filter(p => (!state.pos || p.p === state.pos) && (!state.team || p.t == state.team) && (!state.price || p.c <= state.price) && (!q || p.key.includes(q)))
-    .map(p => Object.assign({p}, agg(p), {c:p.c, sel:p.sel, form:p.form}));
+    .map(p => Object.assign({p}, agg(p), {c:p.c, sel:p.sel, form:p.form}, {vpm: 0})).map(r => (r.vpm = r.pts / (r.p.c / 10), r));
   rows.sort((x, y) => ((x[state.sort] - y[state.sort]) || (x.pts - y.pts)) * state.dir);
   const head = `<thead><tr><th>Player</th>${COLS.map(([k, l, t]) => `<th${state.sort === k ? ` aria-sort="${state.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-k="${k}" title="${t}">${l}</button></th>`).join('')}<th style="text-align:left" title="Next 5 fixtures"><div class="five">${nextFive(0).map(([gw]) => `<span class="slot" style="text-align:center">GW${gw}</span>`).join('')}</div></th></tr></thead>`;
   const body = rows.slice(0, shown).map(r => { const p = r.p; return `<tr data-id="${p.id}">
     <td><button class="pl" data-id="${p.id}"><b>${esc(p.n)}${p.s !== 'a' ? `<span class="flag f-${esc(p.s)}" title="${esc(p.news)}"></span>` : ''}</b><small>${esc(team[p.t].s)} ${esc(D.positions[p.p])}</small></button></td>
-    <td class="pts">${r.pts}</td><td>${r.ppg.toFixed(1)}</td><td>${price(p.c)}</td><td>${p.sel}</td><td>${p.form}</td><td>${r.min}</td><td>${r.g}</td><td>${r.a}</td><td>${r.xgi.toFixed(2)}</td><td>${r.cs}</td><td>${r.dch}</td><td>${r.bon}</td>
+    <td class="pts">${r.pts}</td><td>${r.ppg.toFixed(1)}</td><td>${price(p.c)}</td><td>${r.vpm.toFixed(1)}</td><td>${p.sel}</td><td>${p.form}</td><td>${r.min}</td><td>${r.g}</td><td>${r.a}</td><td>${r.xgi.toFixed(2)}</td><td>${r.cs}</td><td>${r.dch}</td><td>${r.bon}</td>
     <td style="text-align:left">${fdrChips(p)}</td></tr>`; }).join('');
   $('#list').innerHTML = head + '<tbody>' + body + '</tbody>';
   $('#list').hidden = !rows.length; $('#none').hidden = !!rows.length;
@@ -347,7 +348,7 @@ function openPlayer(id) {
     <div class="acts">${cmp.length > 1 && cmp.includes(id) ? `<button class="pill" id="back">← Back to comparison</button>` : ''}<button class="pill add" id="addc"${cmp.includes(id) && cmp.length >= 5 ? ' disabled' : ''}>+ Compare</button></div></div>
     <div id="picker" hidden></div>
     <div class="figs"><div><b>${p.tp}</b><span>Total pts</span></div><div><b>${all.ppg.toFixed(1)}</b><span>Pts per game</span></div><div><b>${price(p.c)}</b><span>${p.cc ? (p.cc > 0 ? '+' : '') + (p.cc / 10).toFixed(1) + ' this season' : 'Price'}</span></div>
-    <div><b>${p.form}</b><span>Form</span></div><div><b>${p.sel}%</b><span>Selected by</span></div><div><b>${ownedChange >= 0 ? '+' : ''}${(ownedChange / 1000).toFixed(0)}k</b><span>Net transfers GW${D.gw + 1}</span></div></div>
+    <div><b>${(p.tp / (p.c / 10)).toFixed(1)}</b><span title="Season points per £1m of current price">Pts per £m</span></div><div><b>${p.form}</b><span>Form</span></div><div><b>${p.sel}%</b><span>Selected by</span></div><div><b>${ownedChange >= 0 ? '+' : ''}${(ownedChange / 1000).toFixed(0)}k</b><span>Net transfers GW${D.gw + 1}</span></div></div>
     <div class="sec"><h3>Next fixtures</h3><div class="next">${nextFive(p.t).map(([gw, ids]) => `<div>GW${gw}${ids.length ? ids.map(id => { const r = diff(id, p.t, p); return `<span class="fdr d${r.d}" title="${esc(tip(gw, r))}">${esc(team[r.o.opp].s)} (${r.o.home ? 'H' : 'A'})</span><small title="Opponent's last ${r.form ? r.form.n : 0} results, oldest first">${r.form ? r.form.str : ''}</small>`; }).join('') : '<span class="fdr d0">Blank</span>'}</div>`).join('')}</div></div>
     <div class="sec"><div class="sh"><h3>Game log</h3><div class="seg lt" id="cols" role="group" aria-label="Game log columns"><button data-c="0" aria-pressed="${!state.compact}">All stats</button><button data-c="1" aria-pressed="${state.compact}">Key stats</button></div></div><div class="scroll"><table id="log" class="log">${gameRows(p)}</table></div><p class="hint">Click a gameweek to see how the points were scored. Opponent colours show their form going into that match. Shaded DC means the player earned defensive contribution points.</p></div>`;
   document.body.classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
