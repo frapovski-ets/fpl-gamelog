@@ -38,7 +38,8 @@ If FPL renames a field at the start of a season, adjust `FIELDS` in `sync.py`.
 
 ## Comparing players
 
-Open any player's game log and press **+ Compare**, then search for up to four more players
+Long-press a player in the main list to start selecting (tap up to five players, then
+**Compare**), or open any player's game log and press **+ Compare**, then search for up to four more players
 (with no search text it suggests the same-position players closest in price). The comparison
 shows stats for the chosen range with the best value in each row shaded, the next five fixtures
 and points by gameweek. Its URL (e.g. `#c411-12-366`) can be bookmarked or shared.

@@ -75,7 +75,7 @@ th[aria-sort=descending] button::after{content:" ↓"}th[aria-sort=ascending] bu
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:2}
 th:first-child{z-index:4}
 .list tbody tr{cursor:pointer}
-.list tbody tr:hover td{background:var(--hover)}
+@media(hover:hover){.list tbody tr:hover td{background:var(--hover)}}
 .pl{all:unset;cursor:pointer;display:block}
 .pl b{font:700 18px/1.1 "Barlow Condensed",sans-serif;display:block}
 .pl small{color:var(--mute);font-size:13px}
@@ -135,6 +135,24 @@ tr.bd td{background:var(--panel);text-align:left;white-space:normal;padding:10px
 tfoot td{font-weight:600;border-top:2px solid var(--ink);border-bottom:0}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
 #load{padding:48px 0;color:var(--mute)}
+/* multi-select from the list (long-press) */
+.list tbody{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.list tbody tr.picked td{background:var(--good)}
+body.selecting .pl{position:relative;padding-left:32px}
+body.selecting .pl::before{content:"";position:absolute;left:0;top:50%;width:22px;height:22px;margin-top:-11px;border:2px solid var(--mute);border-radius:50%;box-sizing:border-box}
+.list tr.picked .pl::before{border-color:var(--pitch);background:var(--pitch) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+@keyframes lp{from{background:var(--bg)}to{background:var(--hover)}}
+.list tr.pressing td{animation:lp .45s ease forwards}
+body.selecting main{padding-bottom:110px}
+#selbar{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--pitch);color:#fff;padding:12px max(4vw,16px,var(--sx)) calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 16px rgb(0 0 0/.22)}
+.sbin{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.sbtxt{flex:1;min-width:0}
+.sbtxt b{display:block;font:700 20px/1.1 "Barlow Condensed",sans-serif}
+#selnames{display:block;font-size:14px;color:#cfe3d9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sbbtn{flex:none;height:44px;padding:0 16px;border-radius:22px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font:600 15px Barlow,sans-serif;cursor:pointer}
+.sbbtn.go{background:var(--lime);border-color:var(--lime);color:#0b2a1e}
+.sbbtn:disabled{opacity:.5;cursor:default}
+@media(prefers-reduced-motion:reduce){.list tr.pressing td{animation:none}}
 /* compare */
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .pill{height:40px;padding:0 16px;border-radius:20px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font:600 15px Barlow,sans-serif;cursor:pointer}
@@ -195,7 +213,8 @@ tfoot td{font-weight:600;border-top:2px solid var(--ink);border-bottom:0}
   <button class="more" id="more" hidden>Show more players</button>
   <p class="empty" id="none" hidden>No players match these filters.</p>
 </div></main>
-<footer class="band"><div class="wrap">Unofficial fan tool. Stats from the Fantasy Premier League public API; the current gameweek's bonus points stay provisional until FPL confirms them. Click any player to open their game log; click a game to see how the points were scored.</div></footer>
+<div id="selbar" role="region" aria-label="Players selected for comparison" hidden><div class="sbin"><div class="sbtxt"><b id="selcount"></b><span id="selnames" aria-live="polite"></span></div><button class="sbbtn" id="selcancel" type="button">Cancel</button><button class="sbbtn go" id="selgo" type="button">Compare</button></div></div>
+<footer class="band"><div class="wrap">Unofficial fan tool. Stats from the Fantasy Premier League public API; the current gameweek's bonus points stay provisional until FPL confirms them. Click any player to open their game log, or long-press players to select up to 5 and compare them; click a game to see how the points were scored.</div></footer>
 <div id="shade"></div>
 <aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dname" aria-hidden="true"></aside>
 <script>
@@ -203,6 +222,7 @@ tfoot td{font-weight:600;border-top:2px solid var(--ink);border-bottom:0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {get(k){try{return JSON.parse(localStorage.getItem('fplgl.'+k))}catch(e){return null}}, set(k,v){try{localStorage.setItem('fplgl.'+k,JSON.stringify(v))}catch(e){}}};
+let sel = null, lp = null, lpFired = false;
 let D, F, team = {}, teamFix = {}, rows = [], shown = 100, TM = {}, MU, CUT = {}, curId = null, view = null, cmp = [], pickList = [], pickSel = 0;
 const norm = v => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const state = Object.assign({q:'', pos:0, team:'', price:'', range:'99', sort:'pts', dir:-1, fdr:'form', compact:false}, store.get('state') || {}, {q:''});
@@ -291,7 +311,7 @@ function render() {
     .map(p => Object.assign({p}, agg(p), {c:p.c, sel:p.sel, form:p.form}, {vpm: 0})).map(r => (r.vpm = r.pts / (r.p.c / 10), r));
   rows.sort((x, y) => ((x[state.sort] - y[state.sort]) || (x.pts - y.pts)) * state.dir);
   const head = `<thead><tr><th>Player</th>${COLS.map(([k, l, t]) => `<th${state.sort === k ? ` aria-sort="${state.dir < 0 ? 'descending' : 'ascending'}"` : ''}><button data-k="${k}" title="${t}">${l}</button></th>`).join('')}<th style="text-align:left" title="Next 5 fixtures"><div class="five">${nextFive(0).map(([gw]) => `<span class="slot" style="text-align:center">GW${gw}</span>`).join('')}</div></th></tr></thead>`;
-  const body = rows.slice(0, shown).map(r => { const p = r.p; return `<tr data-id="${p.id}">
+  const body = rows.slice(0, shown).map(r => { const p = r.p; return `<tr data-id="${p.id}"${sel && sel.includes(p.id) ? ' class="picked" aria-selected="true"' : ''}>
     <td><button class="pl" data-id="${p.id}"><b>${esc(p.n)}${p.s !== 'a' ? `<span class="flag f-${esc(p.s)}" title="${esc(p.news)}"></span>` : ''}</b><small>${esc(team[p.t].s)} ${esc(D.positions[p.p])}</small></button></td>
     <td class="pts">${r.pts}</td><td>${r.ppg.toFixed(1)}</td><td>${price(p.c)}</td><td>${r.vpm.toFixed(1)}</td><td>${p.sel}</td><td>${p.form}</td><td>${r.min}</td><td>${r.g}</td><td>${r.a}</td><td>${r.xgi.toFixed(2)}</td><td>${r.cs}</td><td>${r.dch}</td><td>${r.bon}</td>
     <td style="text-align:left">${fdrChips(p)}</td></tr>`; }).join('');
@@ -473,8 +493,50 @@ for (const id of ['team', 'price', 'range']) $('#' + id).addEventListener('chang
 $('#more').addEventListener('click', () => { shown += 100; render(); });
 $('#list').addEventListener('click', e => {
   const h = e.target.closest('th button'); if (h) { const k = h.dataset.k; state.dir = state.sort === k ? -state.dir : -1; state.sort = k; render(); return; }
-  const r = e.target.closest('tr[data-id]'); if (r) openPlayer(Number(r.dataset.id));
+  const r = e.target.closest('tr[data-id]'); if (!r) return;
+  if (lpFired) { lpFired = false; return; }           // the click that ends a long-press
+  if (sel) return toggleSel(Number(r.dataset.id));
+  openPlayer(Number(r.dataset.id));
 });
+
+/* Long-press a player row to start picking players to compare (up to 5). */
+function startSelect(id) { sel = []; document.body.classList.add('selecting'); toggleSel(id); }
+function endSelect() { sel = null; document.body.classList.remove('selecting'); $('#selbar').hidden = true; render(); }
+let selMsg = 0;
+function toggleSel(id) {
+  const i = sel.indexOf(id);
+  if (i >= 0) sel.splice(i, 1);
+  else if (sel.length >= 5) { clearTimeout(selMsg); $('#selnames').textContent = 'Up to 5 players. Untick one to swap.'; selMsg = setTimeout(() => sel && selBar(), 1800); return; }
+  else sel.push(id);
+  const tr = $('#list').querySelector(`tr[data-id="${id}"]`);
+  if (tr) { tr.classList.toggle('picked', sel.includes(id)); tr.toggleAttribute('aria-selected', sel.includes(id)); }
+  selBar();
+}
+function selBar() {
+  $('#selbar').hidden = false;
+  $('#selcount').textContent = `${sel.length} of 5 selected`;
+  $('#selnames').textContent = sel.length ? sel.map(id => D.byId[id].n).join(', ') + (sel.length < 2 ? '. Tap another player.' : '') : 'Tap players to select them.';
+  $('#selgo').disabled = sel.length < 2;
+  $('#selgo').textContent = sel.length >= 2 ? `Compare ${sel.length}` : 'Compare';
+}
+const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp.tr.classList.remove('pressing'); lp = null; } };
+$('#list').addEventListener('pointerdown', e => {
+  const tr = e.target.closest('tbody tr[data-id]'); if (!tr || e.button > 0) return;
+  lpCancel();
+  if (!sel) tr.classList.add('pressing');
+  lp = {x: e.clientX, y: e.clientY, tr, t: setTimeout(() => {
+    tr.classList.remove('pressing'); lp = null; lpFired = true;
+    navigator.vibrate?.(15);
+    sel ? toggleSel(Number(tr.dataset.id)) : startSelect(Number(tr.dataset.id));
+  }, 450)};
+});
+$('#list').addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); });
+$('#list').addEventListener('pointerup', () => { lpCancel(); if (lpFired) setTimeout(() => { lpFired = false; }, 60); });
+$('#list').addEventListener('pointercancel', lpCancel);
+$('#list').addEventListener('contextmenu', e => { if (e.target.closest('tbody tr')) e.preventDefault(); });
+window.addEventListener('scroll', lpCancel, {passive: true});
+$('#selcancel').addEventListener('click', endSelect);
+$('#selgo').addEventListener('click', () => { const ids = sel.slice(); endSelect(); openCompare(ids); });
 const toggle = tr => { const bd = tr.nextElementSibling; bd.hidden = !bd.hidden; tr.setAttribute('aria-expanded', !bd.hidden); };
 $('#drawer').addEventListener('click', e => { if (e.target.closest('#close')) return closePlayer();
   if (e.target.closest('#addc')) { if (view === 'p' && !cmp.includes(curId)) cmp = [curId]; return showPicker(); }
@@ -497,7 +559,7 @@ $('#drawer').addEventListener('keydown', e => {
     return;
   } const tr = e.target.closest('tr.g'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(tr); } });
 $('#shade').addEventListener('click', closePlayer);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('open')) closePlayer(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.body.classList.contains('open')) closePlayer(); else if (sel) endSelect(); });
 window.addEventListener('hashchange', route);
 /* Pinned header rows. Each table sits in a sideways-scrolling box (for phones), which stops CSS
    sticky from working on the table's own header. So a copy of the header goes in a sticky strip
