@@ -18,7 +18,7 @@ gameweeks are cached in `.cache/`, so each refresh is only about four requests.
 
 1. Push this folder to a GitHub repo.
 2. In the repo: Settings > Pages > Source: **GitHub Actions**.
-3. The workflow in `.github/workflows/refresh.yml` fetches data every 6 hours and redeploys.
+3. The workflow in `.github/workflows/refresh.yml` fetches data every 2 hours and redeploys.
    Use Actions > Refresh FPL data > Run workflow to refresh on demand (for example after bonus is confirmed).
 
 ## How it works

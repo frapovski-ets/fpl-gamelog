@@ -468,13 +468,35 @@ function addToCompare(id) {
 }
 const rerender = () => view === 'p' ? openPlayer(curId) : view === 'c' && openCompare(cmp);
 
+const fmtTime = d => d.toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+/* Where we are in the gameweek cycle, from the current gameweek's fixtures:
+   deadline passed but no kickoff yet / in progress / all played but FPL still confirming bonus /
+   complete (between gameweeks, waiting for the next deadline). */
+function gwStatus() {
+  const fx = Object.values(D.fx).filter(f => f[0] === D.gw), dl = D.nextDeadline && new Date(D.nextDeadline);
+  const next = dl ? ` Next up: GW${D.gw + 1}, deadline ${esc(fmtTime(dl))}${untilText(dl)}.` : '';
+  if (!D.gw) return 'The season hasn\'t started yet.' + next;
+  if (D.gwFinal) return `Gameweek ${D.gw} <b>complete</b>.` + next;
+  if (fx.length && fx.every(f => f[8])) return `Gameweek ${D.gw} <b>all matches played</b>, bonus points being confirmed.` + next;
+  if (!fx.some(f => f[9])) {
+    const first = fx.map(f => f[7]).filter(Boolean).sort()[0];
+    return `Gameweek ${D.gw} <b>deadline passed</b>${first ? `, first kickoff ${esc(fmtTime(new Date(first)))}` : ''}.`;
+  }
+  const done = fx.filter(f => f[8]).length;
+  return `Gameweek ${D.gw} <b>in progress</b>, ${done} of ${fx.length} matches played.`;
+}
+function untilText(d) {
+  const h = (d - Date.now()) / 36e5;
+  if (h <= 0) return '';
+  return h < 24 ? ` (in ${Math.max(1, Math.round(h))} hour${Math.round(h) === 1 ? '' : 's'})` : ` (in ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'})`;
+}
 function setup() {
   F = Object.fromEntries(D.fields.map((k, i) => [k, i]));
   D.teams.forEach(([id, s, n]) => team[id] = {s, n});
   D.byId = {}; D.players.forEach(p => { D.byId[p.id] = p; p.key = (p.n + ' ' + p.fn).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); });
   for (const [id, f] of Object.entries(D.fx)) for (const t of [f[1], f[2]]) ((teamFix[t] ||= {})[f[0]] ||= []).push(Number(id));
   const upd = new Date(D.updated), dl = D.nextDeadline && new Date(D.nextDeadline);
-  $('#meta').innerHTML = `Gameweek ${D.gw} <b>${D.gwFinal ? 'final' : 'in progress'}</b>. Data updated ${esc(upd.toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}${dl ? `. GW${D.gw + 1} deadline ${esc(dl.toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}))}` : ''}.`;
+  $('#meta').innerHTML = gwStatus() + ` Data updated ${esc(fmtTime(upd))}.`;
   $('#pos').innerHTML = [[0, 'All'], ...Object.entries(D.positions)].map(([id, n]) => `<button data-p="${id}" aria-pressed="${state.pos == id}">${esc(n)}</button>`).join('');
   $('#team').innerHTML += D.teams.slice().sort((a, b) => a[2].localeCompare(b[2])).map(([id,, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
   const maxC = Math.max(...D.players.map(p => p.c));
